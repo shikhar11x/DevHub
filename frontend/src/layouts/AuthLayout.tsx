@@ -1,4 +1,4 @@
-import { GitBranch, ShieldCheck, Sparkles } from "lucide-react";
+import { GitBranch, ShieldCheck } from "lucide-react";
 import { Outlet } from "react-router-dom";
 
 export default function AuthLayout() {
@@ -6,9 +6,11 @@ export default function AuthLayout() {
     <main className="min-h-screen bg-background text-foreground">
       <header className="flex h-16 items-center border-b border-border px-6 lg:px-12">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
-            <Sparkles size={20} />
-          </div>
+          <img
+            src="/logo.png"
+            alt="DevHub"
+            className="h-10 w-10 object-contain"
+          />
           <span className="text-lg font-semibold tracking-tight">
             DevHub<span className="text-primary">.</span>
           </span>
