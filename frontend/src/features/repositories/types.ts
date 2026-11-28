@@ -1,3 +1,4 @@
+
 export interface GitHubRepository {
   id: number;
   name: string;
@@ -35,3 +36,37 @@ export type RepositorySort =
   | "full_name";
 
 export type RepositoryVisibility = "all" | "public" | "private";
+
+export interface GitHubBranch {
+  name: string;
+  commit: {
+    sha: string;
+  };
+  protected: boolean;
+}
+
+export interface GitHubContentItem {
+  name: string;
+  path: string;
+  sha: string;
+  size: number;
+  type: "file" | "dir" | "symlink" | "submodule";
+  html_url: string;
+}
+
+export interface GitHubContentFile extends GitHubContentItem {
+  type: "file";
+  encoding: string;
+  content: string;
+}
+
+export interface RepositoryReadme {
+  name: string;
+  path: string;
+  content: string;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -42,6 +43,8 @@ const formatDate = (date: string) => {
 };
 
 export default function RepositoryExplorer() {
+  const navigate = useNavigate();
+
   const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
   const [search, setSearch] = useState("");
   const [language, setLanguage] = useState("all");
@@ -350,18 +353,20 @@ export default function RepositoryExplorer() {
                     </div>
 
                     <div className="min-w-0">
-                      <a
-                        href={repo.html_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-foreground transition hover:text-violet-300"
+                      <button
+                        onClick={() =>
+                          navigate(
+                            `/repositories/${encodeURIComponent(repo.full_name.split("/")[0])}/${encodeURIComponent(repo.name)}`
+                          )
+                        }
+                        className="inline-flex max-w-full items-center gap-1.5 text-left text-sm font-semibold text-foreground transition hover:text-violet-300"
                       >
                         <span className="truncate">{repo.name}</span>
                         <ArrowUpRight
                           size={13}
                           className="shrink-0 opacity-0 transition group-hover:opacity-100"
                         />
-                      </a>
+                      </button>
 
                       <p className="mt-1 truncate text-[10px] text-muted-foreground">
                         {repo.full_name}
