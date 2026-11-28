@@ -1,8 +1,13 @@
+
 import type { Request, Response } from "express";
 import { User } from "../users/user.model";
 import { decryptToken } from "../../utils/token-encryption";
 import {
   fetchUserRepositories,
+  fetchRepositoryDetails,
+  fetchRepositoryBranches,
+  fetchRepositoryContents,
+  fetchRepositoryReadme,
   GitHubApiError,
 } from "./github.service";
 
@@ -11,6 +16,76 @@ const getQueryString = (
   fallback: string
 ): string => {
   return typeof value === "string" ? value : fallback;
+};
+
+const getAccessToken = async (userId: string) => {
+  const user = await User.findById(userId).select(
+    "+githubAccessTokenEncrypted"
+  );
+
+  if (!user) {
+    throw new GitHubApiError("User account not found", 404);
+  }
+
+  const encryptedToken = user.get(
+    "githubAccessTokenEncrypted"
+  ) as string | undefined;
+
+  if (!encryptedToken) {
+    throw new GitHubApiError(
+      "GitHub connection not found. Please reconnect.",
+      401
+    );
+  }
+
+  return decryptToken(encryptedToken);
+};
+
+const getRepositoryParams = (req: Request) => {
+  const owner = req.params.owner;
+  const repo = req.params.repo;
+
+  if (
+    typeof owner !== "string" ||
+    typeof repo !== "string" ||
+    !/^[a-zA-Z0-9-]+$/.test(owner) ||
+    !/^[a-zA-Z0-9._-]+$/.test(repo)
+  ) {
+    throw new GitHubApiError("Invalid repository identifier", 400);
+  }
+
+  return { owner, repo };
+};
+
+const handleGitHubError = (
+  error: unknown,
+  res: Response,
+  fallback: string
+) => {
+  console.error("GitHub repository request failed:", error);
+
+  if (error instanceof GitHubApiError) {
+    const messages: Record<number, string> = {
+      400: error.message,
+      401: "GitHub authorization expired. Please reconnect.",
+      403: "GitHub API rate limit or permission restriction.",
+      404: "Repository or requested resource not found.",
+    };
+
+    const status = [400, 401, 403, 404].includes(error.status)
+      ? error.status
+      : 502;
+
+    return res.status(status).json({
+      success: false,
+      message: messages[error.status] || fallback,
+    });
+  }
+
+  return res.status(500).json({
+    success: false,
+    message: fallback,
+  });
 };
 
 export const getRepositories = async (
@@ -68,29 +143,7 @@ export const getRepositories = async (
       ? requestedVisibility
       : "all";
 
-    const user = await User.findById(userId).select(
-      "+githubAccessTokenEncrypted"
-    );
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User account not found",
-      });
-    }
-
-    const encryptedToken = user.get(
-      "githubAccessTokenEncrypted"
-    ) as string | undefined;
-
-    if (!encryptedToken) {
-      return res.status(401).json({
-        success: false,
-        message: "GitHub connection not found. Please reconnect.",
-      });
-    }
-
-    const accessToken = decryptToken(encryptedToken);
+    const accessToken = await getAccessToken(userId);
 
     const result = await fetchUserRepositories(accessToken, {
       page,
@@ -110,32 +163,172 @@ export const getRepositories = async (
       },
     });
   } catch (error) {
-    console.error("Repository fetch failed:", error);
+    return handleGitHubError(
+      error,
+      res,
+      "Unable to load repositories"
+    );
+  }
+};
 
-    if (error instanceof GitHubApiError) {
-      if (error.status === 401) {
-        return res.status(401).json({
-          success: false,
-          message: "GitHub authorization expired. Please reconnect.",
-        });
+export const getRepositoryDetails = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { owner, repo } = getRepositoryParams(req);
+    const accessToken = await getAccessToken(
+      res.locals.userId as string
+    );
+
+    const repository = await fetchRepositoryDetails(
+      accessToken,
+      owner,
+      repo
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: repository,
+    });
+  } catch (error) {
+    return handleGitHubError(
+      error,
+      res,
+      "Unable to load repository details"
+    );
+  }
+};
+
+export const getRepositoryBranches = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { owner, repo } = getRepositoryParams(req);
+    const accessToken = await getAccessToken(
+      res.locals.userId as string
+    );
+
+    const branches = await fetchRepositoryBranches(
+      accessToken,
+      owner,
+      repo
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: branches,
+    });
+  } catch (error) {
+    return handleGitHubError(
+      error,
+      res,
+      "Unable to load repository branches"
+    );
+  }
+};
+
+export const getRepositoryContents = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { owner, repo } = getRepositoryParams(req);
+    const accessToken = await getAccessToken(
+      res.locals.userId as string
+    );
+
+    const path = getQueryString(req.query.path, "");
+    const branch = getQueryString(req.query.branch, "");
+
+    if (path.length > 1024 || path.includes("\0")) {
+      throw new GitHubApiError("Invalid file path", 400);
+    }
+
+    const contents = await fetchRepositoryContents(
+      accessToken,
+      owner,
+      repo,
+      path,
+      branch || undefined
+    );
+
+    if (!Array.isArray(contents) && contents.type === "file") {
+      if (contents.encoding !== "base64") {
+        throw new GitHubApiError(
+          "Unsupported file encoding",
+          502
+        );
       }
 
-      if (error.status === 403) {
-        return res.status(403).json({
-          success: false,
-          message: "GitHub API rate limit or permission restriction.",
-        });
-      }
-
-      return res.status(502).json({
-        success: false,
-        message: "GitHub API request failed",
+      return res.status(200).json({
+        success: true,
+        data: {
+          ...contents,
+          content: Buffer.from(
+            contents.content.replace(/\n/g, ""),
+            "base64"
+          ).toString("utf-8"),
+        },
       });
     }
 
-    return res.status(500).json({
-      success: false,
-      message: "Unable to load repositories",
+    return res.status(200).json({
+      success: true,
+      data: contents,
     });
+  } catch (error) {
+    return handleGitHubError(
+      error,
+      res,
+      "Unable to load repository contents"
+    );
+  }
+};
+
+export const getRepositoryReadme = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { owner, repo } = getRepositoryParams(req);
+    const accessToken = await getAccessToken(
+      res.locals.userId as string
+    );
+
+    const branch = getQueryString(req.query.branch, "");
+
+    const readme = await fetchRepositoryReadme(
+      accessToken,
+      owner,
+      repo,
+      branch || undefined
+    );
+
+    if (readme.encoding !== "base64") {
+      throw new GitHubApiError(
+        "Unsupported README encoding",
+        502
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        name: readme.name,
+        path: readme.path,
+        content: Buffer.from(
+          readme.content.replace(/\n/g, ""),
+          "base64"
+        ).toString("utf-8"),
+      },
+    });
+  } catch (error) {
+    return handleGitHubError(
+      error,
+      res,
+      "Unable to load repository README"
+    );
   }
 };
