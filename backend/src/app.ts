@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import authRoutes from "./modules/auth/auth.routes";
+import repositoryRoutes from "./modules/repositories/repositories.routes";
 
 const app = express();
 
@@ -27,5 +28,6 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/repositories", repositoryRoutes);
 
 export default app;
