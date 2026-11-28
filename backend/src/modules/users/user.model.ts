@@ -16,6 +16,12 @@ const userSchema = new Schema(
       trim: true,
     },
 
+    githubAccessTokenEncrypted: {
+      type: String,
+      required: true,
+      select: false,
+    },
+
     name: {
       type: String,
       trim: true,

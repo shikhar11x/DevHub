@@ -4,6 +4,7 @@ import { User } from "./user.model";
 export interface GitHubUserProfile {
   githubId: string;
   githubUsername: string;
+  githubAccessTokenEncrypted: string;
   name?: string;
   email?: string | null;
   avatarUrl?: string;
@@ -22,6 +23,7 @@ export const upsertGitHubUser = async (
     {
       $set: {
         githubUsername: profile.githubUsername,
+        githubAccessTokenEncrypted: profile.githubAccessTokenEncrypted,
         name: profile.name ?? "",
         email: profile.email ?? null,
         avatarUrl: profile.avatarUrl ?? "",
