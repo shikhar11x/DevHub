@@ -18,7 +18,7 @@ const getQueryString = (
   return typeof value === "string" ? value : fallback;
 };
 
-const getAccessToken = async (userId: string) => {
+export const getAccessToken = async (userId: string) => {
   const user = await User.findById(userId).select(
     "+githubAccessTokenEncrypted"
   );
@@ -41,7 +41,7 @@ const getAccessToken = async (userId: string) => {
   return decryptToken(encryptedToken);
 };
 
-const getRepositoryParams = (req: Request) => {
+export const getRepositoryParams = (req: Request) => {
   const owner = req.params.owner;
   const repo = req.params.repo;
 
@@ -57,7 +57,7 @@ const getRepositoryParams = (req: Request) => {
   return { owner, repo };
 };
 
-const handleGitHubError = (
+export const handleGitHubError = (
   error: unknown,
   res: Response,
   fallback: string
